@@ -4,11 +4,17 @@
 
 ---
 
-## Benchmark Results
+## Visual Performance Comparison (Windows Localhost, 8 Concurrent Connections)
 
-Measured on Windows localhost (8 concurrent TCP connections, `TCP_NODELAY`):
+```text
+Throughput (Requests/sec) — Higher is better
+──────────────────────────────────────────────────────────────────────
+lhttp (LisaacΩ -cop, Pipelined)   ████████████████████████████████████  485,599 req/s  [80x faster!]
+lhttp (LisaacΩ -cop, Keep-Alive)  ███                                    36,362 req/s  [6x faster]
+Python ThreadingHTTPServer        ▏                                       6,081 req/s
+```
 
-| Workload / Server | Total Requests | Time | Throughput |
+| Server / Mode | Total Requests | Time | Throughput |
 | :--- | :---: | :---: | :---: |
 | **Python `ThreadingHTTPServer`** (Keep-Alive) | 16,000 | 2.631 s | 6,081 req/s |
 | **`lhttp` (LisaacΩ `-cop`, Keep-Alive)** | 80,000 | 2.200 s | **36,362 req/s** (**6x**) |
@@ -21,9 +27,6 @@ Measured on Windows localhost (8 concurrent TCP connections, `TCP_NODELAY`):
 From `Lisaac/`:
 
 ```powershell
-# Compile with COP concurrency + -hyper_boost (-O3) + native arch + Winsock2
 .\bin\lisaac.exe projects\lhttp\lhttp.li -cop -hyper_boost -cc_option "-march=native -lws2_32" -q
-
-# Run on port 8080
 .\projects\lhttp\lhttp.exe 8080
 ```

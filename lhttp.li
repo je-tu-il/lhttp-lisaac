@@ -1,0 +1,91 @@
+Header
+  + name := Lhttp
+/*
+  lhttp - Ultra-fast parallel HTTP/1.1 Keep-Alive server in LisaacOmega (-cop).
+  Usage: lhttp [port]
+*/
+  - include := `
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <unistd.h>
+#define SOCKET int
+#define INVALID_SOCKET (-1)
+#define closesocket close
+#endif
+#include <stdio.h>
+
+static long long lhttp_listen(int port) {
+#ifdef _WIN32
+  WSADATA wsa;
+  WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+  SOCKET s = socket(AF_INET, SOCK_STREAM, 0);
+  if (s == INVALID_SOCKET) return -1;
+  int opt = 1;
+  setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof(addr));
+  addr.sin_family = AF_INET;
+  addr.sin_addr.s_addr = INADDR_ANY;
+  addr.sin_port = htons((uint16_t)port);
+  if (bind(s, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
+    closesocket(s);
+    return -1;
+  }
+  if (listen(s, 1024) != 0) {
+    closesocket(s);
+    return -1;
+  }
+  return (long long)s;
+}
+
+static long long lhttp_accept(long long srv) {
+  SOCKET c = accept((SOCKET)srv, NULL, NULL);
+  return (c == INVALID_SOCKET) ? -1 : (long long)c;
+}
+`;
+
+Insert
+  - parent_system_io:System_io := System_io
+
+Private
+
+  - workers:Array Http_worker
+  - num_workers:Int := 8
+  - next_worker:Int := 0
+
+Public
+
+  - main <-
+  ( + port:Int
+    + srv:Int
+    + client:Int
+    + w:Http_worker
+    port := 8080
+    if (Command_args.upper >= 1) then {
+      port := Command_args.at 1.to_int
+    }
+    workers := Array Http_worker.create_with_capacity num_workers
+    from 0 to (num_workers - 1) do { i:Int
+      w := Http_worker.new
+      workers.add_last w
+    }
+    srv := `lhttp_listen((int)@port)`:(Int)
+    if (srv < 0) then {
+      Out # "Error: cannot bind port " # port # '\n'
+      System.exit 1
+    }
+    Out # "lhttp listening on http://127.0.0.1:" # port # " (8 COP workers)\n"
+    { srv >= 0 }.while_do {
+      client := `lhttp_accept((long long)@srv)`:(Int)
+      if (client >= 0) then {
+        workers.at next_worker.handle client
+        next_worker := (next_worker + 1) % num_workers
+      }
+    }
+  )
